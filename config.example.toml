@@ -1,0 +1,34 @@
+# Copy to ~/.config/tty-dashboard/config.toml
+title = "dashboard"          # shown in the top left corner
+# data_dir = "~/.local/state/tty-dashboard"
+
+# Wide terminals show two columns, narrow ones stack "right" on top of "left".
+# Panes that don't fit are left out from the end. Available: now, forecast, departures
+[[pages]]
+title = "Home"
+left = ["now", "forecast"]
+right = ["departures"]
+
+[[pages]]
+title = "Weather"
+left = ["now", "forecast"]
+
+# stale_minutes: how long until the age in the footer turns red
+[wttr]
+place = "Helsinki"          # name or "lat,lon"
+stale_minutes = 90
+
+[fmi]
+latlon = "60.1695,24.9354"
+label = "Helsinki"          # shown in the heading, also works for wttr
+stale_minutes = 180
+
+[hsl]
+key_file = "~/.secrets/digitransit_subscription_key"
+stale_minutes = 3
+
+[[hsl.stops]]
+id = "HSL:1020601"          # find yours at reittiopas.hsl.fi: it's in the stop page's address
+label = "RAUTATIENTORI → east"
+walk_minutes = 5            # departures you can't catch any more are dimmed
+show = 5

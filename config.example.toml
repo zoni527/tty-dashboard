@@ -14,18 +14,22 @@ title = "Weather"
 left = ["now", "forecast"]
 
 # stale_minutes: how long until the age in the footer turns red
+# refresh_minutes: how old the data gets before "fetch --due" fetches it again
 [wttr]
 place = "Helsinki"          # name or "lat,lon"
 stale_minutes = 90
+refresh_minutes = 30
 
 [fmi]
 latlon = "60.1695,24.9354"
 label = "Helsinki"          # shown in the heading, also works for wttr
 stale_minutes = 180
+refresh_minutes = 30
 
 [hsl]
 key_file = "~/.secrets/digitransit_subscription_key"
 stale_minutes = 3
+refresh_minutes = 1
 
 [[hsl.stops]]
 id = "HSL:1020601"          # find yours at reittiopas.hsl.fi: it's in the stop page's address

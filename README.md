@@ -40,9 +40,13 @@ Keys: `1`-`9` page, `c` cycling on/off, `q` quit.
 The display never fetches anything itself, so let cron do it:
 
 ```
-*    * * * *  cd /path/to/tty-dashboard && python3 -m dashboard.fetch hsl
-*/30 * * * *  cd /path/to/tty-dashboard && python3 -m dashboard.fetch wttr fmi
+* * * * *  cd /path/to/tty-dashboard && python3 -m dashboard.fetch --due hsl wttr fmi
 ```
+
+With `--due`, only sources older than their `refresh_minutes` are fetched (default: 1 for `hsl`, 30 for
+the others). Old data is thus refreshed within about a minute of a reboot or waking up from sleep. A
+failed fetch is tried again after 5 minutes, or `refresh_minutes` if that's shorter. Without `--due`,
+everything named is fetched right away.
 
 ## Reading the screen
 - Departures: dimmed ones leave before you could walk to the stop (`walk_minutes`), yellow ones

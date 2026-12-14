@@ -113,3 +113,5 @@ def parse_stop(stop_id, stop):
 
 
 SOURCES = {"wttr": wttr, "fmi": fmi, "hsl": hsl}
+# For fetch --due, when the config has no refresh_minutes
+REFRESH_MINUTES = {"wttr": 30, "fmi": 30, "hsl": 1}

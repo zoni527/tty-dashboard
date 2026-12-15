@@ -3,7 +3,7 @@ title = "dashboard"          # shown in the top left corner
 # data_dir = "~/.local/state/tty-dashboard"
 
 # Wide terminals show two columns, narrow ones stack "right" on top of "left".
-# Panes that don't fit are left out from the end. Available: now, forecast, departures
+# Panes that don't fit are left out from the end. Available: now, forecast, departures, homelab
 [[pages]]
 title = "Home"
 left = ["now", "forecast"]
@@ -12,6 +12,10 @@ right = ["departures"]
 [[pages]]
 title = "Weather"
 left = ["now", "forecast"]
+
+[[pages]]
+title = "Homelab"
+left = ["homelab"]
 
 # stale_minutes: how long until the age in the footer turns red
 # refresh_minutes: how old the data gets before "fetch --due" fetches it again
@@ -36,3 +40,18 @@ id = "HSL:1020601"          # find yours at reittiopas.hsl.fi: it's in the stop 
 label = "RAUTATIENTORI → east"
 walk_minutes = 5            # departures you can't catch any more are dimmed
 show = 5
+
+# Is it answering? tcp = "host:port" connects, http = "url" counts any answer below 500 as up
+# (a login page is fine, a 502 from a reverse proxy is not). Down ones are listed first.
+[checks]
+stale_minutes = 3
+refresh_minutes = 1
+timeout = 5                 # seconds per target, all targets are checked at the same time
+
+[[checks.targets]]
+label = "server ssh"
+tcp = "192.168.1.10:22"
+
+[[checks.targets]]
+label = "Home Assistant"
+http = "http://192.168.1.20:8123"

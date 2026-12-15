@@ -94,9 +94,38 @@ def draw_departures(win, data, config, now):
         y += max(1, min(rows, mine.get("show", 6), len(coming))) + 1
 
 
+def draw_homelab(win, data, config, now):
+    height, width = win.getmaxyx()
+    down = [c for c in data if not c["ok"]]
+    put(win, 0, 1, "HOMELAB", curses.A_BOLD)
+    if down:
+        put(win, 0, 10, f"{len(down)} of {len(data)} down", curses.color_pair(PROBLEM) | curses.A_BOLD)
+    else:
+        put(win, 0, 10, f"all {len(data)} up", curses.color_pair(GOOD))
+    # Down first, so they stay visible when the pane is too short for all of them
+    shown = sorted(data, key=lambda c: c["ok"])[:height - 1]
+    if len(shown) < len(data):
+        shown[-1] = None  # make room for a note instead of hiding things silently
+    for y, c in enumerate(shown, start=1):
+        if c is None:
+            put(win, y, 2, f"... {len(data) - y + 1} more", curses.A_DIM)
+            break
+        if c["ok"]:
+            put(win, y, 2, "up", curses.color_pair(GOOD))
+            right, attr = f"{c['ms']} ms", 0
+        else:
+            # Bold red: the plain console's normal red is hard to read on black
+            put(win, y, 2, "DOWN", curses.color_pair(PROBLEM) | curses.A_BOLD)
+            right, attr = c["error"], curses.color_pair(PROBLEM)
+        put(win, y, 8, c["label"], curses.A_BOLD)
+        right = right[:max(0, width - 8 - len(c["label"]) - 3)]
+        put(win, y, width - len(right) - 1, right, attr)
+
+
 # name: (source, rows needed, draw function)
 PANES = {
     "now": ("wttr", 6, draw_now),
     "forecast": ("fmi", 5, draw_forecast),
     "departures": ("hsl", 9, draw_departures),
+    "homelab": ("checks", 3, draw_homelab),
 }

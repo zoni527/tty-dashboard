@@ -4,9 +4,13 @@ They raise on any problem. fetch.py then leaves the previous file in place.
 """
 
 import json
+import socket
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -112,6 +116,68 @@ def parse_stop(stop_id, stop):
     }
 
 
-SOURCES = {"wttr": wttr, "fmi": fmi, "hsl": hsl}
+CHECK_TIMEOUT = 5
+
+
+def checks(config):
+    """Is each target answering? A target that is down is data, not an error."""
+    targets = config["targets"]
+    timeout = config.get("timeout", CHECK_TIMEOUT)
+    # In parallel: one target that times out mustn't hold up the rest
+    with ThreadPoolExecutor(max_workers=min(8, len(targets) or 1)) as pool:
+        return list(pool.map(lambda target: check(target, timeout), targets))
+
+
+def check(target, timeout):
+    """Check one target, {"tcp": "host:port"} or {"http": "url"}, and say how it went."""
+    kind = "tcp" if "tcp" in target else "http"
+    result = {"label": target["label"], "kind": kind, "ok": False, "ms": None, "error": None}
+    started = time.monotonic()
+    try:
+        if kind == "tcp":
+            host, _, port = target["tcp"].rpartition(":")
+            socket.create_connection((host, int(port)), timeout=timeout).close()
+        else:
+            http_status(target["http"], timeout)
+        result["ok"] = True
+    except Exception as error:
+        result["error"] = describe(error)
+    result["ms"] = round((time.monotonic() - started) * 1000)
+    return result
+
+
+def http_status(url, timeout):
+    """Any answer below 500 means the service is up: a login page answers 401 or 302.
+
+    A 502 or 503 is usually the reverse proxy saying the service behind it is down.
+    """
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        if error.code < 500:
+            return error.code
+        raise
+
+
+def describe(error):
+    """A short reason that fits on one line of the pane."""
+    if isinstance(error, urllib.error.HTTPError):
+        return f"HTTP {error.code}"
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason if isinstance(error.reason, Exception) else error
+    if isinstance(error, (socket.timeout, TimeoutError)):
+        return "timeout"
+    if isinstance(error, socket.gaierror):
+        return "unknown name"
+    if isinstance(error, ConnectionRefusedError):
+        return "refused"
+    if isinstance(error, OSError) and error.strerror:
+        return error.strerror.lower()
+    return str(error) or type(error).__name__
+
+
+SOURCES = {"wttr": wttr, "fmi": fmi, "hsl": hsl, "checks": checks}
 # For fetch --due, when the config has no refresh_minutes
-REFRESH_MINUTES = {"wttr": 30, "fmi": 30, "hsl": 1}
+REFRESH_MINUTES = {"wttr": 30, "fmi": 30, "hsl": 1, "checks": 1}

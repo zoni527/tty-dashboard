@@ -3,8 +3,10 @@
 import curses
 import os
 import time
+from datetime import datetime, timedelta
 
 from .departures import catch_status
+from .events import by_day, has_ended, is_on, when
 
 # Colour pair numbers, set up in __main__.py
 WARNING, PROBLEM, GOOD = 1, 2, 3
@@ -122,10 +124,95 @@ def draw_homelab(win, data, config, now):
         put(win, y, width - len(right) - 1, right, attr)
 
 
+def event_line(event, day, label_width):
+    """("09:00-10:30 J Dentist", attr). label_width 0: only one calendar, so no label."""
+    label = f"{event['calendar']:<{label_width}} " if label_width else ""
+    return f"{when(event, day):<11} {label}{event['title']}"
+
+
+def event_attr(event, now):
+    if is_on(event, now):
+        return curses.color_pair(GOOD) | curses.A_BOLD
+    if has_ended(event, now):
+        return curses.A_DIM
+    return 0
+
+
+def label_width(config):
+    calendars = config["calendar"]["calendars"]
+    return max(len(c.get("label", "")) for c in calendars) if len(calendars) > 1 else 0
+
+
+def day_name(day, today):
+    extra = {0: "  today", 1: "  tomorrow"}.get((day - today).days, "")
+    return day.strftime("%a %d %b") + extra
+
+
+def draw_calendar(win, data, config, now):
+    """The coming days, flowing into as many columns as fit, like a newspaper."""
+    height, width = win.getmaxyx()
+    today = datetime.fromtimestamp(now).date()
+    days = by_day(data, today, today + timedelta(days=config["calendar"].get("days", 14) - 1))
+    put(win, 0, 1, "CALENDAR", curses.A_BOLD)
+    if not days:
+        put(win, 1, 1, "nothing coming up")
+        return
+    labels = label_width(config)
+    columns = max(1, width // 40)
+    column_width = width // columns
+    top, column, y = 1, 0, 1
+    for day, events in days:
+        block = 1 + len(events)
+        # Start a day in the next column if it would fit there but not here
+        if y > top and y + block > height and block <= height - top:
+            column, y = column + 1, top
+        if column >= columns:
+            break
+        x = column * column_width + 1
+        put(win, y, x, day_name(day, today)[:column_width - 2], curses.A_BOLD)
+        y += 1
+        for event in events:
+            if y >= height:
+                column, y = column + 1, top
+                if column >= columns:
+                    break
+                x = column * column_width + 1
+            put(win, y, x + 1, event_line(event, day, labels)[:column_width - 3], event_attr(event, now))
+            y += 1
+        y += 1  # empty row between days
+        if y >= height:
+            column, y = column + 1, top
+
+
+def draw_agenda(win, data, config, now):
+    """Today and tomorrow, for a corner of another page. Finished events are left out."""
+    height, width = win.getmaxyx()
+    today = datetime.fromtimestamp(now).date()
+    labels = label_width(config)
+    days = dict(by_day(data, today, today + timedelta(days=1)))
+    y = 0
+    for day in (today, today + timedelta(days=1)):
+        if y >= height:
+            break
+        put(win, y, 1, "TODAY" if day == today else "TOMORROW", curses.A_BOLD)
+        y += 1
+        events = [e for e in days.get(day, []) if not has_ended(e, now)]
+        if not events:
+            put(win, y, 2, "nothing left" if day == today and day in days else "nothing", curses.A_DIM)
+            y += 1
+        for event in events:
+            if y >= height:
+                break
+            put(win, y, 2, event_line(event, day, labels), event_attr(event, now))
+            y += 1
+
+
 # name: (source, rows needed, draw function)
 PANES = {
     "now": ("wttr", 6, draw_now),
     "forecast": ("fmi", 5, draw_forecast),
     "departures": ("hsl", 9, draw_departures),
     "homelab": ("checks", 3, draw_homelab),
+    "calendar": ("calendar", 3, draw_calendar),
+    "agenda": ("calendar", 3, draw_agenda),
 }

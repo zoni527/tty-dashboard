@@ -2,8 +2,8 @@
 
 A dashboard for a plain Linux console or any terminal: current weather ([wttr.in](https://wttr.in)),
 a forecast from the Finnish Meteorological Institute (FMI), live public transport departures
-in the Helsinki region (HSL), and whether the machines and services on your network are answering.
-Made for giving an old laptop a new job.
+in the Helsinki region (HSL), your Google calendars, and whether the machines and services on your
+network are answering. Made for giving an old laptop a new job.
 
 ```
  DASHBOARD                                  battery 87%   Sun 13 Dec  19:53:07
@@ -32,7 +32,7 @@ only you can read. Without it, remove `departures` from the config.
 ```sh
 mkdir -p ~/.config/tty-dashboard
 cp config.example.toml ~/.config/tty-dashboard/config.toml    # then edit
-python3 -m dashboard.fetch wttr fmi hsl checks
+python3 -m dashboard.fetch wttr fmi hsl checks calendar
 python3 -m dashboard                  # --cycle 20 switches pages every 20 s
 ```
 
@@ -41,18 +41,47 @@ Keys: `1`-`9` page, `c` cycling on/off, `q` quit.
 The display never fetches anything itself, so let cron do it:
 
 ```
-* * * * *  cd /path/to/tty-dashboard && python3 -m dashboard.fetch --due hsl checks wttr fmi
+* * * * *  cd /path/to/tty-dashboard && python3 -m dashboard.fetch --due hsl checks calendar wttr fmi
 ```
 
 With `--due`, only sources older than their `refresh_minutes` are fetched (default: 1 for `hsl` and
-`checks`, 30 for the others). Old data is thus refreshed within about a minute of a reboot or waking
+`checks`, 15 for `calendar`, 30 for the others). Old data is thus refreshed within about a minute of a reboot or waking
 up from sleep. A failed fetch is tried again after 5 minutes, or `refresh_minutes` if that's
 shorter. Without `--due`, everything named is fetched right away.
+
+## Google Calendar
+The dashboard reads your calendars through Google's Calendar API, with read-only access to events.
+Setting it up takes about 10 minutes, once, on a machine with a browser:
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project (any name,
+   e.g. `tty-dashboard`).
+2. APIs & Services → Library: find **Google Calendar API** and enable it.
+3. Google Auth Platform → Get started: give the app a name, your email as the support and
+   contact address, and **External** as the audience.
+4. Google Auth Platform → Audience: **Publish app**, so it's "In production". Left in testing,
+   Google stops the token working after 7 days. Personal use doesn't need Google's verification.
+5. Google Auth Platform → Clients → Create client, type **Desktop app**. Download its JSON and save
+   it as `~/.secrets/google_oauth_client.json` (`chmod 600`). It names the app, not you.
+6. Run `python3 -m dashboard.google_auth`. It opens Google's login page (or prints the address to
+   open) and asks to **view events on all your calendars**. Google warns that it hasn't verified
+   the app: that's your own app, so choose Advanced → Go to ... and allow. The token is saved to
+   `~/.secrets/google_calendar_token.json`, readable only by you.
+
+Copy both files to the dashboard's machine like the HSL key. The token keeps working until you
+remove its access (Google Account → Security → Your connections to third-party apps), or until
+it hasn't been used for 6 months. If it stops, the fetch log says so: run `google_auth` again.
+
+Another person's calendar: they share it with your Google account in Google Calendar (Settings
+and sharing → Share with specific people → See all event details). Add it to `[calendar]` with
+its calendar ID, which for someone's main calendar is their email address.
 
 ## Reading the screen
 - Departures: dimmed ones leave before you could walk to the stop (`walk_minutes`), yellow ones
   leave you 2 minutes or less to spare. `~` is a timetable time without real-time data, `+3` is
   3 minutes late (already included in the time shown).
+- Calendar: the coming days, flowing into columns. Events happening now are green, finished
+  ones dimmed. `22:00-...` goes on past midnight. The `agenda` pane shows only what's left of
+  today, and tomorrow. With several calendars, each event shows its calendar's label.
 - Homelab: each target from `[checks]` is `up` with its response time, or `DOWN` in red with the
   reason (`timeout`, `refused`, `unknown name`, `HTTP 502`). Down ones go to the top. There's no
   ping: it needs root on many systems, so check a TCP port such as SSH's instead.
@@ -71,6 +100,7 @@ shorter. Without `--due`, everything named is fetched right away.
 Tests: `python3 -m unittest`
 
 ## Data
+Calendar from the [Google Calendar API](https://developers.google.com/workspace/calendar).
 Weather from [wttr.in](https://github.com/chubin/wttr.in), forecast from
 [FMI open data](https://en.ilmatieteenlaitos.fi/open-data) (CC BY 4.0), departures from
 [Digitransit](https://digitransit.fi/en/developers/) / HSL (CC BY 4.0).

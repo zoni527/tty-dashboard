@@ -3,15 +3,20 @@ title = "dashboard"          # shown in the top left corner
 # data_dir = "~/.local/state/tty-dashboard"
 
 # Wide terminals show two columns, narrow ones stack "right" on top of "left".
-# Panes that don't fit are left out from the end. Available: now, forecast, departures, homelab
+# Panes that don't fit are left out from the end. Available: now, forecast, agenda, calendar,
+# departures, homelab
 [[pages]]
 title = "Home"
-left = ["now", "forecast"]
+left = ["now", "forecast", "agenda"]
 right = ["departures"]
 
 [[pages]]
 title = "Weather"
 left = ["now", "forecast"]
+
+[[pages]]
+title = "Calendar"
+left = ["calendar"]
 
 [[pages]]
 title = "Homelab"
@@ -55,3 +60,20 @@ tcp = "192.168.1.10:22"
 [[checks.targets]]
 label = "Home Assistant"
 http = "http://192.168.1.20:8123"
+
+# Google Calendar: README.md says how to get these two files. "agenda" shows today and
+# tomorrow, "calendar" all the coming days.
+[calendar]
+client_file = "~/.secrets/google_oauth_client.json"
+token_file = "~/.secrets/google_calendar_token.json"
+days = 14
+stale_minutes = 60
+refresh_minutes = 15
+
+[[calendar.calendars]]
+id = "primary"              # your own main calendar
+label = "me"                # shown before each event when there are several calendars
+
+# [[calendar.calendars]]
+# id = "someone@gmail.com"  # a calendar shared with you
+# label = "them"

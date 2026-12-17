@@ -14,6 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .events import parse_events
+
 TIMEOUT = 20
 # Say who we are: Digitransit's Cloudflare answers 403 to Python's default name
 USER_AGENT = "tty-dashboard"
@@ -178,6 +180,67 @@ def describe(error):
     return str(error) or type(error).__name__
 
 
-SOURCES = {"wttr": wttr, "fmi": fmi, "hsl": hsl, "checks": checks}
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/%s/events"
+# Only what the screen shows, so less of the calendar ends up on the dashboard's disk
+GOOGLE_FIELDS = ("nextPageToken,items(status,summary,start,end,"
+                 "attendees(self,responseStatus))")
+
+
+def calendar(config):
+    """Events from today to `days` ahead, from every calendar in the config."""
+    access = google_access_token(config)
+    today = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    query = {
+        "timeMin": today.isoformat(),
+        "timeMax": (today + timedelta(days=config.get("days", 14))).isoformat(),
+        "singleEvents": "true",  # Google turns repeating events into single ones
+        "orderBy": "startTime",
+        "maxResults": 250,
+        "fields": GOOGLE_FIELDS,
+    }
+    events = []
+    for cal in config["calendars"]:
+        url = GOOGLE_EVENTS_URL % urllib.parse.quote(cal["id"], safe="")
+        page = None
+        while True:
+            answer = json.loads(_get(
+                f"{url}?{urllib.parse.urlencode({**query, **({'pageToken': page} if page else {})})}",
+                {"Authorization": f"Bearer {access}"}))
+            events += parse_events(answer.get("items", []), cal.get("label", ""))
+            page = answer.get("nextPageToken")
+            if not page:
+                break
+    return events
+
+
+def google_access_token(config):
+    """Trade the long-lived refresh token for an access token that works for an hour."""
+    client = json.loads(Path(config["client_file"]).expanduser().read_text())
+    client = client.get("installed", client)  # Google's download wraps it in "installed"
+    token = json.loads(Path(config["token_file"]).expanduser().read_text())
+    body = urllib.parse.urlencode({
+        "grant_type": "refresh_token",
+        "refresh_token": token["refresh_token"],
+        "client_id": client["client_id"],
+        "client_secret": client["client_secret"],
+    }).encode()
+    try:
+        return json.loads(_get(GOOGLE_TOKEN_URL, {}, body))["access_token"]
+    except urllib.error.HTTPError as error:
+        if error.code not in (400, 401):
+            raise
+        try:
+            reason = json.loads(error.read()).get("error", "")
+        except ValueError:
+            reason = ""
+        if reason == "invalid_client":
+            raise ValueError(f"Google doesn't know the client in {config['client_file']}") from None
+        # invalid_grant: revoked, unused for 6 months, or the app was left in testing mode (7 days)
+        raise ValueError(f"Google refused the calendar token ({reason or error.code}): run "
+                         "python3 -m dashboard.google_auth again and copy the new token over") from None
+
+
+SOURCES = {"wttr": wttr, "fmi": fmi, "hsl": hsl, "checks": checks, "calendar": calendar}
 # For fetch --due, when the config has no refresh_minutes
-REFRESH_MINUTES = {"wttr": 30, "fmi": 30, "hsl": 1, "checks": 1}
+REFRESH_MINUTES = {"wttr": 30, "fmi": 30, "hsl": 1, "checks": 1, "calendar": 15}

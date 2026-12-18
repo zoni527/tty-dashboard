@@ -36,7 +36,9 @@ python3 -m dashboard.fetch wttr fmi hsl checks calendar
 python3 -m dashboard                  # --cycle 20 switches pages every 20 s
 ```
 
-Keys: `1`-`9` page, `c` cycling on/off, `q` quit.
+Keys: `1`-`9` page, `c` cycling on/off, `q` quit. On the calendar page: arrow keys choose a day,
+up to the end of next month, `t` goes back to today, `w` switches between month and week. After a
+minute without keys, today is selected again.
 
 The display never fetches anything itself, so let cron do it:
 
@@ -62,8 +64,9 @@ Setting it up takes about 10 minutes, once, on a machine with a browser:
    Google stops the token working after 7 days. Personal use doesn't need Google's verification.
 5. Google Auth Platform → Clients → Create client, type **Desktop app**. Download its JSON and save
    it as `~/.secrets/google_oauth_client.json` (`chmod 600`). It names the app, not you.
-6. Run `python3 -m dashboard.google_auth`. It opens Google's login page (or prints the address to
-   open) and asks to **view events on all your calendars**. Google warns that it hasn't verified
+6. Run `python3 -m dashboard.google_auth`. It prints the address of Google's login page, and opens
+   it if the machine has a graphical browser. In WSL, copy the address to a browser in Windows.
+   Google asks to **view events on all your calendars**. Google warns that it hasn't verified
    the app: that's your own app, so choose Advanced → Go to ... and allow. The token is saved to
    `~/.secrets/google_calendar_token.json`, readable only by you.
 
@@ -82,6 +85,9 @@ its calendar ID, which for someone's main calendar is their email address.
 - Calendar: the coming days, flowing into columns. Events happening now are green, finished
   ones dimmed. `22:00-...` goes on past midnight. The `agenda` pane shows only what's left of
   today, and tomorrow. With several calendars, each event shows its calendar's label.
+- Month: the selected day is highlighted, and today is in `[ ]` when it's another day. Days with events are yellow, and red ones have an event from a
+  calendar marked `holidays = true`.
+- Week: seven days side by side, starting from the selected one. `+2 more` means some didn't fit.
 - Homelab: each target from `[checks]` is `up` with its response time, or `DOWN` in red with the
   reason (`timeout`, `refused`, `unknown name`, `HTTP 502`). Down ones go to the top. There's no
   ping: it needs root on many systems, so check a TCP port such as SSH's instead.

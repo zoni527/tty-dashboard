@@ -59,6 +59,13 @@ def by_day(events, first_day, last_day):
     return [(day, sorted(days[day], key=order)) for day in sorted(days)]
 
 
+def end_of_next_month(day):
+    """The first day after next month. Any month is at most 31 days, so +32 always leaves it."""
+    for _ in range(2):
+        day = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
+    return day
+
+
 def when(event, day):
     """The time to show for an event on a given day, e.g. "09:00-10:30", "22:00-..." or "all day"."""
     if event["all_day"]:

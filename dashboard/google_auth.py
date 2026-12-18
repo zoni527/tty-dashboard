@@ -11,10 +11,9 @@ import hashlib
 import json
 import os
 import secrets
+import subprocess
 import sys
-import threading
 import urllib.parse
-import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -23,6 +22,16 @@ from .sources import GOOGLE_TOKEN_URL, _get
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
+
+
+def open_browser(url):
+    """Open a graphical browser if there is one. The address is printed in any case.
+
+    Detached from the terminal: without a graphical browser, xdg-open starts a text one such as
+    lynx, which would take over the screen and can't run Google's login anyway (no JavaScript).
+    """
+    subprocess.Popen([sys.executable, "-m", "webbrowser", url], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def main():
@@ -76,8 +85,7 @@ def main():
         "state": state,
     })
     print(f"Open this address in a browser and allow access:\n\n{url}\n")
-    # In a thread: looking for a browser can hang (WSL, no desktop), and the address is printed anyway
-    threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+    open_browser(url)
     while not answer:
         server.handle_request()
     server.server_close()

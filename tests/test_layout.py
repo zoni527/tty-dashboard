@@ -29,3 +29,9 @@ class Arrange(unittest.TestCase):
                          for y in range(b.y, b.y + b.height) for x in (b.x, b.x + b.width - 1)]
                 self.assertEqual(len(cells), len(set(cells)))
                 self.assertTrue(all(2 <= y < rows - 2 and x < columns for y, x in cells))
+
+    def test_left_width(self):
+        page = {**PAGE, "left_width": 23}
+        boxes, middle = arrange(page, HEIGHTS, 25, 85)
+        self.assertEqual(middle, 23)
+        self.assertEqual(boxes[-1].width, 61)

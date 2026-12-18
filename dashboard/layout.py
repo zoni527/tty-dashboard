@@ -38,7 +38,8 @@ def arrange(page, heights, rows, columns):
     y, height = 2, rows - 4
     left, right = page.get("left", []), page.get("right", [])
     if columns >= TWO_COLUMNS_FROM and left and right:
-        middle = columns // 2
+        # left_width: for a narrow pane such as "month", otherwise half the screen
+        middle = min(page.get("left_width", columns // 2), columns - 20)
         return (stack(left, heights, y, 0, height, middle)
                 + stack(right, heights, y, middle + 1, height, columns - middle - 1)), middle
     # Narrow terminal: one column. "right" first, because departures matter the most

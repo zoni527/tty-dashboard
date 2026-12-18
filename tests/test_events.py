@@ -96,5 +96,15 @@ class Events(unittest.TestCase):
         self.assertTrue(has_ended(holiday, at("23:59:00") + 120))
 
 
+
+class EndOfNextMonth(unittest.TestCase):
+    def test_short_months_and_new_year(self):
+        from datetime import date
+
+        from dashboard.events import end_of_next_month
+        self.assertEqual(end_of_next_month(date(2026, 12, 18)), date(2027, 2, 1))
+        self.assertEqual(end_of_next_month(date(2027, 1, 31)), date(2027, 3, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

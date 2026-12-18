@@ -4,15 +4,21 @@ import argparse
 import curses
 import locale
 import time
+from datetime import datetime
 
 from . import battery
 from . import config as settings
 from . import store
 from .layout import MIN_HEIGHT, MIN_WIDTH, arrange
 from .panes import GOOD, PANES, PROBLEM, WARNING, put
+from .view import View
 
 # A number key stops the cycling for this long, so a page doesn't vanish while being read
 CYCLE_PAUSE = 60
+
+# The arrow keys choose a day on pages with one of these panes
+CALENDAR_PANES = {"calendar", "month", "week"}
+MOVES = {curses.KEY_LEFT: -1, curses.KEY_RIGHT: 1, curses.KEY_UP: -7, curses.KEY_DOWN: 7}
 
 
 def age(seconds):
@@ -58,7 +64,36 @@ def draw_separators(screen, boxes, middle, rows, columns):
                 screen.addch(box.y - 1, middle, curses.ACS_RTEE if box.x == 0 else curses.ACS_LTEE)
 
 
-def draw(screen, config, page_number, cycling, now):
+def draw_footer(screen, config, page_number, cycling, now, sources):
+    rows, columns = screen.getmaxyx()
+    # Age of every source on this page, red when older than its stale_minutes
+    ages = []
+    for source in sources:
+        _, fetched_at = store.load(config["data_dir"], source)
+        stale = fetched_at is None or now - fetched_at > config[source].get("stale_minutes", 60) * 60
+        ages.append((f"{source} {'-' if fetched_at is None else age(max(0, now - fetched_at))}",
+                     curses.color_pair(PROBLEM) if stale else 0))
+    ages_width = sum(len(text) + 2 for text, _ in ages)
+
+    labels = [f"[{i}] {page['title']}" for i, page in enumerate(config["pages"], 1)]
+    space = columns - ages_width - 1 - (len("cycling") + 2 if cycling else 0)
+    if sum(len(label) + 2 for label in labels) > space:
+        # Too long: only this page keeps its name
+        labels = [label if i == page_number else f"[{i + 1}]" for i, label in enumerate(labels)]
+    x = 1
+    for i, label in enumerate(labels):
+        put(screen, rows - 1, x, label, curses.A_BOLD if i == page_number else 0)
+        x += len(label) + 2
+    if cycling:
+        put(screen, rows - 1, x, "cycling", curses.color_pair(GOOD))
+
+    x = columns + 1 - ages_width
+    for text, attr in ages:
+        put(screen, rows - 1, x, text, attr)
+        x += len(text) + 2
+
+
+def draw(screen, config, page_number, cycling, now, view):
     screen.erase()
     rows, columns = screen.getmaxyx()
     if rows < MIN_HEIGHT or columns < MIN_WIDTH:
@@ -67,41 +102,36 @@ def draw(screen, config, page_number, cycling, now):
 
     pages = config["pages"]
     page = pages[page_number]
-    boxes, middle = arrange(page, {name: pane[1] for name, pane in PANES.items()}, rows, columns)
+    view.has_week = bool(page.get("week"))
+    if view.has_week and view.week:
+        page = {"left": ["week"]}
+    # A pane this version doesn't know gets a message in its place, see below
+    heights = {name: 2 for name in page.get("left", []) + page.get("right", [])}
+    heights.update({name: pane[1] for name, pane in PANES.items()})
+    boxes, middle = arrange(page, heights, rows, columns)
 
     draw_header(screen, config.get("title", "dashboard").upper(), now, columns)
     draw_separators(screen, boxes, middle, rows, columns)
 
     for box in boxes:
-        source, _, draw_pane = PANES[box.name]
         window = screen.derwin(box.height, box.width, box.y, box.x)
+        if box.name not in PANES:
+            put(window, 0, 1, box.name.upper(), curses.A_BOLD)
+            put(window, 1, 1, "no such pane: check the config", curses.color_pair(PROBLEM))
+            continue
+        source, _, draw_pane = PANES[box.name]
         data, _ = store.load(config["data_dir"], source)
         if data is None:
             put(window, 0, 1, box.name.upper(), curses.A_BOLD)
             put(window, 1, 1, "no data yet")
             continue
         try:
-            draw_pane(window, data, config, now)
+            draw_pane(window, data, config, now, view)
         except Exception as error:  # a bad file spoils one pane, not the whole screen
             put(window, 1, 1, f"{type(error).__name__}: {error}", curses.color_pair(PROBLEM))
 
-    x = 1
-    for i, p in enumerate(pages):
-        label = f"[{i + 1}] {p['title']}"
-        put(screen, rows - 1, x, label, curses.A_BOLD if i == page_number else 0)
-        x += len(label) + 2
-    if cycling:
-        put(screen, rows - 1, x, "cycling", curses.color_pair(GOOD))
-
-    # Age of every source on this page, red when older than its stale_minutes
-    x = columns - 1
-    for source in reversed(list(dict.fromkeys(PANES[box.name][0] for box in boxes))):
-        _, fetched_at = store.load(config["data_dir"], source)
-        stale = fetched_at is None or now - fetched_at > config[source].get("stale_minutes", 60) * 60
-        label = f"{source} {'-' if fetched_at is None else age(max(0, now - fetched_at))}"
-        x -= len(label)
-        put(screen, rows - 1, x, label, curses.color_pair(PROBLEM) if stale else 0)
-        x -= 2
+    draw_footer(screen, config, page_number, cycling, now,
+                list(dict.fromkeys(PANES[box.name][0] for box in boxes if box.name in PANES)))
 
 
 def run(screen, config, cycle):
@@ -113,6 +143,7 @@ def run(screen, config, cycle):
 
     pages = config["pages"]
     page = 0
+    view = View()
     cycling = cycle is not None
     interval = cycle or 20
     next_turn = time.monotonic() + interval
@@ -120,7 +151,7 @@ def run(screen, config, cycle):
         if cycling and len(pages) > 1 and time.monotonic() >= next_turn:
             page = (page + 1) % len(pages)
             next_turn = time.monotonic() + interval
-        draw(screen, config, page, cycling, time.time())
+        draw(screen, config, page, cycling, time.time(), view)
         screen.refresh()  # sends only the characters that changed
         # Wait for a key, but only until the next full second, so the clock doesn't skip any
         screen.timeout(1001 - int(time.time() % 1 * 1000))
@@ -132,6 +163,17 @@ def run(screen, config, cycle):
             next_turn = time.monotonic() + interval
         elif ord("1") <= key <= ord("9") and key - ord("1") < len(pages):
             page = key - ord("1")
+            next_turn = time.monotonic() + max(CYCLE_PAUSE, interval)
+        elif CALENDAR_PANES & set(pages[page].get("left", []) + pages[page].get("right", [])):
+            today = datetime.now().date()
+            if key in MOVES:
+                view.move(MOVES[key], today)
+            elif key == ord("t"):
+                view.today()
+            elif key == ord("w") and pages[page].get("week"):
+                view.week = not view.week
+            else:
+                continue
             next_turn = time.monotonic() + max(CYCLE_PAUSE, interval)
 
 

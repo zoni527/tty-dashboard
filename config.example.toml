@@ -4,7 +4,7 @@ title = "dashboard"          # shown in the top left corner
 
 # Wide terminals show two columns, narrow ones stack "right" on top of "left".
 # Panes that don't fit are left out from the end. Available: now, forecast, agenda, calendar,
-# departures, homelab
+# month, week, departures, homelab
 [[pages]]
 title = "Home"
 left = ["now", "forecast", "agenda"]
@@ -16,7 +16,10 @@ left = ["now", "forecast"]
 
 [[pages]]
 title = "Calendar"
-left = ["calendar"]
+left = ["month"]
+right = ["calendar"]
+left_width = 23             # characters, otherwise half the screen
+week = true                 # w switches to the week pane and back
 
 [[pages]]
 title = "Homelab"
@@ -73,6 +76,11 @@ refresh_minutes = 15
 [[calendar.calendars]]
 id = "primary"              # your own main calendar
 label = "me"                # shown before each event when there are several calendars
+
+# [[calendar.calendars]]
+# id = "fi.finnish#holiday@group.v.calendar.google.com"
+# label = "H"
+# holidays = true           # red in the month view
 
 # [[calendar.calendars]]
 # id = "someone@gmail.com"  # a calendar shared with you

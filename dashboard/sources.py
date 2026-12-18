@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .events import parse_events
+from .events import end_of_next_month, parse_events
 
 TIMEOUT = 20
 # Say who we are: Digitransit's Cloudflare answers 403 to Python's default name
@@ -188,12 +188,13 @@ GOOGLE_FIELDS = ("nextPageToken,items(status,summary,start,end,"
 
 
 def calendar(config):
-    """Events from today to `days` ahead, from every calendar in the config."""
+    """Events from today to the end of next month, and enough after it to fill the list or the
+    week that starts on its last day."""
     access = google_access_token(config)
     today = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
     query = {
         "timeMin": today.isoformat(),
-        "timeMax": (today + timedelta(days=config.get("days", 14))).isoformat(),
+        "timeMax": (end_of_next_month(today) + timedelta(days=max(7, config.get("days", 14)))).isoformat(),
         "singleEvents": "true",  # Google turns repeating events into single ones
         "orderBy": "startTime",
         "maxResults": 250,
